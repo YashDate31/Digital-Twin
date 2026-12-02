@@ -1,0 +1,51 @@
+crowd-twin-dipex/
+├── GEMINI.md                        # Master project constitution (auto-loaded by Antigravity)
+├── .agents/
+│   ├── rules/
+│   │   ├── frontend-performance.md  # Enforces useRef + Canvas + Web Worker (no React lag)
+│   │   ├── vision-offline.md        # Enforces local ONNX models & localhost-only execution
+│   │   └── api-contracts.md         # Enforces exact JSON schemas across services
+│   └── workflows/
+│       └── verify-demo.md           # Reusable /verify-demo workflow for testing all 3 modes
+├── docs/
+│   ├── PRD.md                       # Complete product specs & judge demo script
+│   ├── ARCHITECTURE.md              # Diagrams & service boundaries
+│   ├── API_CONTRACTS.md             # Shared REST + WebSocket payload contracts
+│   └── DB_SCHEMA.sql                # Database tables & seed venue data
+├── vision-engine/                   # Python FastAPI Computer Vision Service
+│   ├── main.py                      # FastAPI entry (/ws/vision, /video_feed, /calibrate)
+│   ├── detector.py                  # YOLOv8n ONNX + ByteTrack wrapper
+│   ├── optical_flow.py              # Farneback panic & counter-flow analyzer
+│   ├── homography.py                # Foot-point perspective projection
+│   ├── privacy.py                   # Real-time face/head blurring filter
+│   ├── calibrate_tool.py            # 4-point click calibration utility
+│   ├── models/                      # Pre-downloaded yolov8n.onnx (100% offline)
+│   ├── demo_videos/                 # Pre-downloaded local MP4 crowd clips
+│   └── requirements.txt
+├── backend/                         # Node.js + Express (or FastAPI) Ops & Persistence API
+│   ├── src/
+│   │   ├── server.js                # Express + Socket.IO/WS server
+│   │   ├── routes/                  # /api/venues, /api/incidents, /api/replays
+│   │   ├── services/alerts.js       # Volunteer WS dispatch + Telegram/WhatsApp hook
+│   │   └── db.js                    # SQLite (better-sqlite3) or MySQL pool
+│   └── package.json
+└── frontend/                        # React + Vite + Tailwind + Canvas Digital Twin
+    ├── src/
+    │   ├── workers/
+    │   │   └── physics.worker.js    # Social-Force physics + Spatial Hash Grid
+    │   ├── engine/
+    │   │   ├── densityGrid.js       # persons/m² heatmap & dρ/dt trend predictor
+    │   │   ├── astarMedic.js        # Density-weighted A* extraction router
+    │   │   ├── rerouteOptimizer.js  # Gate/barricade bottleneck solver
+    │   │   └── speechPA.js          # Web Speech API (Marathi/Hindi/English)
+    │   ├── components/
+    │   │   ├── TwinCanvas.jsx       # 60 FPS HTML5 Canvas renderer
+    │   │   ├── ModeSwitcher.jsx     # CCTV Replay | Live Cam | Stress-Test
+    │   │   ├── ChaosControlPanel.jsx# Inflow slider, gate blocker, rain/train triggers
+    │   │   ├── TelemetryBar.jsx     # Live FPS, Latency, Peak Density, Panic Score
+    │   │   ├── ReplayScrubber.jsx   # Black-box timeline player
+    │   │   └── VolunteerQRModal.jsx # Dynamic QR code pointing to local LAN IP
+    │   └── pages/
+    │       ├── CommandCenter.jsx    # Main judge dashboard
+    │       └── VolunteerMobile.jsx  # Mobile-first /volunteer/:zoneId view
+    └── package.json

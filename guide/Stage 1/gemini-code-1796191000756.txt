@@ -1,0 +1,26 @@
+sequenceDiagram
+    participant Cam as CCTV / Demo Video
+    participant Py as FastAPI Vision (:8000)
+    participant UI as React Canvas (:5173)
+    participant Ops as Ops Backend (:4000)
+    participant Phone as Volunteer Phone (QR)
+
+    loop Every ~66ms (15 FPS)
+        Cam->>Py: Raw Frame (1280x720)
+        Py->>Py: Face Blur + YOLOv8n Track + Optical Flow
+        Py->>Py: Project Foot (cx, y2) via Homography H
+        Py-->>UI: WS JSON { agents: [{id,x,y}], panic_score }
+    end
+
+    loop Every 16.6ms (60 FPS)
+        UI->>UI: Lerp agents + Compute 2m×2m Density Grid
+    end
+
+    Note over UI: Zone B > 4.0 persons/m² for 3 consecutive seconds
+    UI->>UI: Run Auto-Reroute & Weighted A* Medic Path
+    UI->>UI: Play Marathi/Hindi/English Audio PA Alert
+    UI->>Ops: POST /api/incidents (Zone B Critical, Action: Open Gate 3)
+    Ops->>Ops: Save Incident to DB
+    Ops-->>Phone: WS Push { zone: "B", cmd: "OPEN GATE 3", vibrate: true }
+    Phone->>Ops: WS Ack { status: "GATE_OPENED" }
+    Ops-->>UI: Update Gate 3 State -> OPEN (Green)

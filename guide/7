@@ -1,0 +1,11 @@
+Create a reusable workspace Agent Skill at `.agents/skills/verify-demo/SKILL.md` with proper YAML frontmatter (`name: verify-demo` and a clear `description`).
+
+When invoked via `/verify-demo`, instruct the agent to run a complete offline DIPEX 2027 pre-flight check:
+1. Verify required local offline assets exist: `vision-engine/models/yolov8n.onnx`, at least one MP4 inside `vision-engine/demo_videos/`, and `backend/data/crowd_twin.db`.
+2. Start all 3 local services (`backend` on :4000, `vision-engine` on :8000, `frontend` on :5173) and check their health endpoints.
+3. Verify `GET http://localhost:4000/api/network-info` returns a valid LAN IP for QR volunteer pairing.
+4. Run a fast `/browser` end-to-end check confirming:
+   - Zero console or network errors on `localhost`
+   - Steady 55–60 FPS in Stress-Test Mode
+   - Train Surge + Gate 1 block triggers Red crush risk, Auto-Reroute opens Gate 3, Medic Pin draws a curved cyan A* path, and CCTV Replay switches cleanly.
+5. Output a concise PASS / FAIL readiness checklist table so I know immediately if anything needs fixing before judges arrive.

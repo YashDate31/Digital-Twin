@@ -1,0 +1,30 @@
+/plan Read @GEMINI.md and @docs/API_CONTRACTS.md.
+
+Implement ONLY Stage 5 (Python Computer Vision & Optical Flow Panic Engine inside `vision-engine/` and connect the 3-Mode Switcher in `frontend/`). Present your Implementation Plan first and wait for my approval.
+
+### 1. Python FastAPI Vision Service (`vision-engine/` on port 8000)
+Create a clean Python virtual environment and install `fastapi`, `uvicorn`, `ultralytics`, `onnxruntime`, `opencv-python`, and `numpy`. Build:
+- `setup_model.py`: One-time offline setup script that downloads `yolov8n.pt`, exports it to `vision-engine/models/yolov8n.onnx` (`imgsz=640`), and verifies local ONNX inference works with zero internet.
+- `privacy.py`: Applies Gaussian blur strictly to the top 25% (head/face region) of every detected person bounding box on preview frames. Never write raw frames to disk.
+- `homography.py` & `calibrate_tool.py`:
+  - Loads a 4-point perspective matrix (`H_MATRIX`) per video source from `vision-engine/calibrations.json` (include sensible default floor corners if not yet calibrated).
+  - ALWAYS projects each person's **bottom-center foot point** `((x1 + x2) / 2, y2)` into venue meters (`0..40`, `0..24`).
+  - `calibrate_tool.py` is a simple standalone OpenCV script letting me click 4 floor corners on any video frame and save the new homography matrix.
+- `optical_flow.py`: Runs `cv2.calcOpticalFlowFarneback` on downscaled grayscale frames (320×180) to compute:
+  - `panic_index` (0.0 to 1.0) from sudden spikes in Crowd Kinetic Energy over a 5-second rolling baseline.
+  - `counter_flow_alert` (boolean) when opposing flow angles clash inside narrow corridors.
+- `main.py`:
+  - `WS /ws/vision?source=replay|webcam|rtsp`: Processes frames at ~12–15 FPS using YOLOv8n ONNX + ByteTrack (`classes=[0]`), projects feet to meters, computes panic/counter-flow, and streams compact JSON matching `@docs/API_CONTRACTS.md`. Loops demo videos seamlessly.
+  - `GET /video_feed?source=replay|webcam|rtsp&blur=true`: Streams annotated, face-blurred MJPEG frames for split-screen viewing (never send raw images over WebSockets).
+
+### 2. Connect the 3-Mode Switcher in `frontend/`
+- Wire the top Mode Switcher tabs so switching between modes works cleanly without page reloads:
+  1. **CCTV Replay Mode**: Split-screen view showing the face-blurred `/video_feed` on the left and the 60 FPS interpolated Digital Twin heatmap driven by `/ws/vision` on the right (with live Panic Index and Counter-Flow badge).
+  2. **Live Camera Mode**: Connects to laptop webcam (`source=webcam`) or a custom Android IP Webcam RTSP URL input box.
+  3. **Stress-Test Mode**: Full-screen 2,000-agent Social-Force simulator with chaos controls.
+- If the Python server is offline or disconnected, display a clean non-blocking status pill and keep Stress-Test Mode 100% functional.
+
+### VERIFICATION BEFORE FINISHING
+1. Run a Python unit check verifying `homography.py` maps all 4 source corner pixels accurately to `(0,0)`, `(40,0)`, `(40,24)`, and `(0,24)`.
+2. Confirm `vision-engine/models/yolov8n.onnx` runs locally on CPU with WebSocket latency under 100ms.
+3. Verify all 3 tabs switch cleanly in `/browser` with zero unhandled console errors.

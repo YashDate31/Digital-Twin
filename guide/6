@@ -1,0 +1,36 @@
+/plan Read @GEMINI.md and @.agents/rules/frontend-performance.md, then inspect all components inside `frontend/src/`.
+
+Redesign ONLY the UI/UX, layout, typography, spacing, and visual styling of `frontend/` so it looks like a modern, calm, award-winning civic command center (inspired by Linear, Vercel, and Apple spatial dashboards)—super easy for a DIPEX judge to understand in 3 seconds. Do NOT change any physics math, A* logic, WebSocket protocols, or backend APIs. Present your Implementation Plan first.
+
+### Design Principles (Modern, Beautiful, Simple & Easy)
+1. **Canvas-First Clean Layout (75% Map / 25% Controls)**:
+   - Give the 2D Digital Twin map maximum breathing room as the clear hero centerpiece inside a crisp dark-slate card (`#0B0F19` background, subtle `1px solid rgba(255,255,255,0.08)` borders, generous padding).
+   - Remove cluttered tables, wall-of-text logs, and tiny cramped buttons. Keep everything glanceable from 4 feet away on an exhibition monitor.
+2. **Modern Visual Hierarchy & Color System**:
+   - Background: Deep obsidian-slate (`#090D16`) with frosted glass panels (`backdrop-blur-md bg-slate-900/75`).
+   - Typography: Clean geometric sans (`Inter` / system UI) for labels + tabular monospace (`tabular-nums`) for live numbers so digits never jitter as values change.
+   - Status colors used with restraint: Emerald (`#10B981`) for Safe, Amber (`#F59E0B`) for Warning/TTC, Rose (`#F43F5E`) for Critical Crush, Sky/Cyan (`#38BDF8`) for Medic Route.
+3. **Ultra-Simple Top Header (Single Clean Row)**:
+   - Left: Clean project badge + venue title (`Pune Station FOB #2`).
+   - Center: Sleek segmented pill switcher (`Stress-Test` | `CCTV Replay` | `Live Cam`).
+   - Right: One-click **Volunteer QR** button, **PA Audio Mute/Language** pill, and a live Status Pill (`SAFE` / `WARNING` / `STAMPEDE RISK`).
+4. **Glanceable Floating KPI Strip**:
+   - Show only 4 crisp metric cards above the map: **Active Crowd**, **Peak Density (p/m²)**, **Avg Speed**, and **Risk / TTC Forecast**—plus a subtle, tiny engineering pill (`60 FPS · 14ms`) in the corner.
+5. **Effortless Right Control Dock (Progressive Disclosure)**:
+   - Group controls into 3 clean, labeled sections with generous spacing:
+     - **Quick Demo Actions (Big 1-Click Toggles):** `Train Surge`, `Block Main Exit`, `Auto-Reroute`, `Drop Medic Pin`.
+     - **Crowd Inflow Slider:** Smooth, large touch/mouse-friendly slider with clear live readout.
+     - **Collapsible "More Controls & Event Log" Drawer:** Keep Rain toggle, individual gate toggles, Black-Box Replay scrubber, and Event Log neatly tucked in clean collapsible tabs so the default screen stays effortless and uncluttered.
+6. **Upgraded Canvas Aesthetics (`TwinCanvas.jsx`)**:
+   - Soft radial glow on critical red cells instead of harsh solid blocks.
+   - Clean architectural walls with subtle drop shadow, crisp labeled gate pills with hover cursor feedback, and smooth pulsing rings on the Medic Station and distress pin.
+   - Subtle bottom-left floating Legend pill (`Green Safe` · `Amber Congested` · `Red Crush` · `Cyan Medic Path`).
+7. **Volunteer Mobile View Polish (`/volunteer/:zoneId`)**:
+   - Make it look like an official sleek emergency responder app—high-contrast card, clear typography, massive thumb-friendly action button, and instant visual confirmation checkmark when tapped.
+
+### STRICT NEGATIVE CONSTRAINTS
+- Preserve ALL existing features, WebSocket handlers, worker messages, and `useRef` 60 FPS architecture.
+- Zero external heavy UI component libraries required—use clean Tailwind CSS + `lucide-react` icons only.
+
+### VERIFICATION BEFORE FINISHING
+Run `/browser` on desktop (1440×900) and mobile (390×844 for `/volunteer/ZONE_EAST_EXIT`), capture screenshots of both views, verify zero console errors, zero horizontal scrollbars, steady 55–60 FPS, and confirm every button and toggle still works identically.

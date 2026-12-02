@@ -1,0 +1,129 @@
+{
+  "id": "pune_fob_01",
+  "name": "Pune Railway Station — Foot-Overbridge #2",
+  "width_m": 40,
+  "height_m": 24,
+  "cellSize_m": 2,
+  "walls": [
+    { "id": "W_WEST", "x1": 1, "y1": 2, "x2": 1, "y2": 22 },
+    { "id": "W_WEST_TOP", "x1": 1, "y1": 2, "x2": 14, "y2": 2 },
+    { "id": "W_WEST_BOT", "x1": 1, "y1": 22, "x2": 14, "y2": 22 },
+    { "id": "W_FUNNEL_NW", "x1": 14, "y1": 2, "x2": 14, "y2": 6 },
+    { "id": "W_FUNNEL_SW", "x1": 14, "y1": 18, "x2": 14, "y2": 22 },
+    { "id": "W_BRIDGE_N", "x1": 14, "y1": 6, "x2": 28, "y2": 6 },
+    { "id": "W_BRIDGE_S", "x1": 14, "y1": 18, "x2": 28, "y2": 18 },
+    { "id": "W_FUNNEL_NE", "x1": 28, "y1": 2, "x2": 28, "y2": 6 },
+    { "id": "W_FUNNEL_SE", "x1": 28, "y1": 18, "x2": 28, "y2": 22 },
+    { "id": "W_EAST_TOP", "x1": 28, "y1": 2, "x2": 39, "y2": 2 },
+    { "id": "W_EAST_R1", "x1": 39, "y1": 2, "x2": 39, "y2": 5 },
+    { "id": "W_EAST_R2", "x1": 39, "y1": 8, "x2": 39, "y2": 16 },
+    { "id": "W_EAST_R3", "x1": 39, "y1": 19, "x2": 39, "y2": 22 },
+    { "id": "W_EAST_BOT1", "x1": 28, "y1": 22, "x2": 30, "y2": 22 },
+    { "id": "W_EAST_BOT2", "x1": 35, "y1": 22, "x2": 39, "y2": 22 }
+  ],
+  "spawners": [
+    {
+      "id": "SPAWN_PF1",
+      "name": "Platform 1 Stairs",
+      "x": 2.4,
+      "y": 6.5,
+      "width": 2.0,
+      "height": 4.4,
+      "weight": 0.5
+    },
+    {
+      "id": "SPAWN_PF2",
+      "name": "Platform 2 Stairs",
+      "x": 2.4,
+      "y": 17.5,
+      "width": 2.0,
+      "height": 4.4,
+      "weight": 0.5
+    }
+  ],
+  "gates": [
+    {
+      "id": "GATE_1",
+      "name": "Gate 1 · East North",
+      "shortLabel": "GATE 1",
+      "zoneId": "ZONE_EAST_EXIT",
+      "x1": 39,
+      "y1": 5,
+      "x2": 39,
+      "y2": 8,
+      "exitX": 39.8,
+      "exitY": 6.5,
+      "open": true,
+      "standby": false,
+      "orientation": "vertical"
+    },
+    {
+      "id": "GATE_2",
+      "name": "Gate 2 · East South",
+      "shortLabel": "GATE 2",
+      "zoneId": "ZONE_EAST_EXIT",
+      "x1": 39,
+      "y1": 16,
+      "x2": 39,
+      "y2": 19,
+      "exitX": 39.8,
+      "exitY": 17.5,
+      "open": true,
+      "standby": false,
+      "orientation": "vertical"
+    },
+    {
+      "id": "GATE_3",
+      "name": "Gate 3 · South Skywalk",
+      "shortLabel": "GATE 3 (STANDBY)",
+      "zoneId": "ZONE_SOUTH_SKYWALK",
+      "x1": 30,
+      "y1": 22,
+      "x2": 35,
+      "y2": 22,
+      "exitX": 32.5,
+      "exitY": 22.8,
+      "open": false,
+      "standby": true,
+      "orientation": "horizontal"
+    }
+  ],
+  "zones": [
+    {
+      "id": "ZONE_WEST_CONCOURSE",
+      "name": "West Platform Concourse",
+      "x": 1,
+      "y": 2,
+      "width": 13,
+      "height": 20
+    },
+    {
+      "id": "ZONE_BRIDGE",
+      "name": "12m FOB Corridor",
+      "x": 14,
+      "y": 6,
+      "width": 14,
+      "height": 12
+    },
+    {
+      "id": "ZONE_EAST_EXIT",
+      "name": "East Main Exit Plaza",
+      "x": 28,
+      "y": 2,
+      "width": 11,
+      "height": 20
+    }
+  ],
+  "bridgeBounds": {
+    "westX": 14,
+    "eastX": 28,
+    "minY": 6,
+    "maxY": 18
+  },
+  "medicStation": {
+    "id": "MEDIC_1",
+    "name": "Medic & RPF Post",
+    "x": 5.5,
+    "y": 20.0
+  }
+}

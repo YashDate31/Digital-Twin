@@ -1,0 +1,33 @@
+/plan Read @GEMINI.md, @docs/API_CONTRACTS.md, and @docs/DB_SCHEMA.sql.
+
+Implement ONLY Stage 4 (Local Ops Backend + Black-Box Replay + QR Volunteer Mobile Dispatch). Present your Implementation Plan first and wait for my approval before modifying files.
+
+### 1. Local Node.js Backend (`backend/`)
+- Scaffold a lightweight Node.js + Express + SQLite (`better-sqlite3`) + WebSocket (`ws`) server running on port 4000, strictly matching `@docs/DB_SCHEMA.sql` and `@docs/API_CONTRACTS.md`.
+- Initialize the SQLite database automatically on startup (`backend/data/crowd_twin.db`) and seed the `pune_fob_01` venue record.
+- Implement REST endpoints:
+  - `GET /api/health` and `GET /api/network-info` (returns the laptop's local LAN IPv4 address so mobile phones on the same Wi-Fi/hotspot can connect via QR code).
+  - `POST /api/incidents` & `GET /api/incidents` (logs critical crush/panic events and returns recent incident history).
+  - `POST /api/replays/snapshot` & `GET /api/replays/:sessionId` (stores 1 Hz lightweight density-grid + gate-state snapshots for Black-Box playback).
+- Implement WebSocket hub at `ws://localhost:4000/ws/volunteers`:
+  - Broadcast `DISPATCH_ALERT` to connected volunteer phones when an incident is created.
+  - Listen for `VOLUNTEER_ACK` from a volunteer's phone, mark the incident `ACKNOWLEDGED` in SQLite, and broadcast the gate-open confirmation back to the Command Center.
+- Add an optional, non-blocking Telegram/WhatsApp webhook helper in `backend/src/services/alerts.js` wrapped in try/catch so missing internet or empty tokens fail silently without breaking offline demos.
+
+### 2. Frontend Integration (`frontend/`)
+- Add lightweight client-side routing (`react-router-dom`) with two routes: `/` (Command Center) and `/volunteer/:zoneId` (Volunteer Mobile View).
+- Build `src/pages/VolunteerMobile.jsx`: A super-clean mobile-first screen showing live connection status, current zone status (Safe / Alert), flashing red urgent dispatch card with `navigator.vibrate([300, 150, 300])`, and one giant green **"CONFIRM GATE 3 OPENED"** button that sends `VOLUNTEER_ACK`.
+- Build `src/components/VolunteerQRModal.jsx` (using `qrcode.react`): Fetches the laptop LAN IP from `/api/network-info` and renders a scannable QR code pointing to `http://<LAN_IP>:5173/volunteer/ZONE_EAST_EXIT` (plus a one-click "Open Volunteer Simulator Tab" link for single-laptop testing).
+- Build `src/components/ReplayScrubber.jsx`: Records 1 Hz snapshots during active runs and lets the operator pause live mode and scrub backward/forward through the incident timeline on the canvas.
+- Connect Command Center critical crush alerts to `POST /api/incidents`, and when `VOLUNTEER_ACK` arrives from a phone, automatically flip `GATE_3` open in `physics.worker.js` and log the volunteer confirmation.
+
+### STRICT NEGATIVE CONSTRAINTS
+- Do NOT touch `physics.worker.js` physics math or break 60 FPS Canvas performance.
+- Do NOT build the Python vision engine yet.
+- Ensure zero runtime dependency on external internet services.
+
+### VERIFICATION BEFORE FINISHING
+Start both backend (:4000) and frontend (:5173) and verify via `/browser`:
+1. Open Command Center in tab 1 and `/volunteer/ZONE_EAST_EXIT` in tab 2.
+2. Trigger a red crush zone in tab 1; confirm tab 2 receives the red dispatch alert immediately.
+3. Click "CONFIRM GATE 3 OPENED" in tab 2; confirm `GATE_3` flips OPEN on tab 1's canvas and the incident status updates in SQLite.

@@ -1,0 +1,30 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Python / Vision Engine
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.onnx
+*.pt
+*.mp4
+
+# Backend / Databases / Secrets
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/

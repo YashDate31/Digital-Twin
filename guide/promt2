@@ -1,0 +1,32 @@
+/plan Read @GEMINI.md, @.agents/rules/frontend-performance.md, and my existing Stage 2 files inside `frontend/` (`src/data/pune_fob.json`, `src/components/TwinCanvas.jsx`, `src/components/ChaosControlPanel.jsx`, `src/pages/CommandCenter.jsx`).
+
+Implement ONLY Stage 3 (Density-Weighted A* Medic Router + Offline-Proof Multilingual Voice PA) inside `frontend/`. Present your Implementation Plan first and wait for my approval before modifying files.
+
+### 1. Density-Weighted A* Medic & Security Router (`src/engine/astarMedic.js`)
+- Implement a grid-based A* pathfinder operating on the venue's 2m×2m grid using the live `densityGrid` (persons/m²) from the physics worker.
+- Mark grid edges/cells blocked by solid venue walls or currently CLOSED gates as impassable, and prevent diagonal corner-cutting across walls.
+- Use cubic density weighting for cell traversal cost: `Cost(c) = 1 + 2 * (rho ^ 3)` (plus diagonal factor `1.414` for diagonal moves) so routes naturally curve around red crush zones (above 4.0 persons/m²) rather than cutting straight through dense crowds.
+- Expose a helper that compares **Safe A* Route ETA** vs **Direct Straight-Line Blocked ETA** (e.g., `"38s via clear flank vs 3m 15s stuck in crush"`) so judges immediately see the routing benefit.
+- Recalculate the active path automatically every 500ms as crowd density shifts.
+
+### 2. Interactive Medic Pin & Canvas Overlay (`TwinCanvas.jsx` + `ChaosControlPanel.jsx`)
+- Draw the venue's fixed **Medic Station** (`medicStation` from `pune_fob.json`) on the canvas with a clean medical cross badge.
+- Add a **"Drop Medic Pin"** toggle button and **"Clear Pin"** button inside `ChaosControlPanel.jsx`.
+- When "Drop Medic Pin" mode is active, clicking the canvas places a pulsing emergency distress marker (and temporarily suppresses gate click-toggling so clicks do not accidentally close gates).
+- Render the computed A* extraction route directly inside the 60 FPS Canvas loop as an animated dashed cyan/blue path with directional chevrons from the Medic Station to the distress pin. Store the pin and computed path in `useRef` (never in per-frame React state).
+- Display a compact Medic Dispatch card showing route distance (meters), Safe ETA vs Direct ETA, and max density along the chosen corridor.
+
+### 3. Offline-Proof Multilingual Voice PA (`src/engine/speechPA.js` + PA Banner)
+- Build a pure-browser Public Address (PA) module using `window.speechSynthesis` (zero external/paid TTS APIs) plus a soft 2-tone attention chime synthesized via the browser **Web Audio API**.
+- Handle asynchronous voice loading (`onvoiceschanged`), prioritize offline/local OS voices matching `mr-IN` (Marathi), `hi-IN` (Hindi), and `en-IN` / `en-US` (English), and gracefully fall back to the default system voice if a regional voice pack is missing—never throwing errors.
+- Trigger spoken announcements automatically (with a 10-second cooldown/deduplication guard to prevent speech overlap) when:
+  1. Auto-Reroute opens Standby Gate 3 (redirecting crowds away from choked exits).
+  2. A critical crush alert fires (density above 4.0 persons/m² for 3 seconds).
+  3. A Medic Pin is dropped (instructing crowds to clear the extraction lane).
+- Include natural, realistic scripts in **Marathi**, **Hindi**, and **English** for each event type.
+- Add compact PA controls to the dashboard: Language selector (`Marathi`, `Hindi`, `English`, `Cycle All`), **Mute/Unmute** toggle, **"Test PA"** button, and a live bottom **PA Subtitle Ticker** bar showing the exact spoken script (critical for noisy exhibition halls).
+
+### STRICT NEGATIVE CONSTRAINTS
+- Do NOT alter the Social-Force physics math inside `src/workers/physics.worker.js`.
+- Do NOT touch backend or Python vision folders yet.
+- Do NOT call any external
