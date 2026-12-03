@@ -30,6 +30,16 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.on_event("startup")
+def preload_model():
+    """Warm up local YOLOv8n ONNX session on startup so first WS connection has zero cold-start lag."""
+    tracker = get_tracker()
+    if tracker is not None:
+        dummy = np.zeros((360, 640, 3), dtype=np.uint8)
+        with tracker_lock:
+            tracker.model.predict(dummy, classes=[0], imgsz=640, verbose=False)
+
 tracker_lock = threading.Lock()
 shared_tracker: Optional[PersonTracker] = None
 
