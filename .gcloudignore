@@ -1,0 +1,9 @@
+.git
+.gcloudignore
+**/node_modules
+frontend/dist
+backend/data
+vision-engine
+guide
+*.pdf
+*.log
