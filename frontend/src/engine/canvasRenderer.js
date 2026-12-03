@@ -161,16 +161,25 @@ export function renderDigitalTwin(ctx, width, height, venue, simState, options =
     ctx.fillText(`→ ${sp.name}`, sx + 4, sy - 5);
   }
 
-  // 7. Medic Station Marker
+  // 7. Medic Station Marker with Smooth Pulsing Beacon
   if (venue.medicStation) {
     const mx = toX(venue.medicStation.x);
     const my = toY(venue.medicStation.y);
+    const stationPulse = (nowMs % 2000) / 2000;
+    const baseR = Math.max(10, scale * 0.65);
+
     ctx.save();
-    ctx.fillStyle = 'rgba(14, 165, 233, 0.18)';
-    ctx.strokeStyle = '#38BDF8';
+    ctx.strokeStyle = `rgba(56, 189, 248, ${Math.max(0, 0.55 * (1 - stationPulse))})`;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(mx, my, Math.max(10, scale * 0.65), 0, Math.PI * 2);
+    ctx.arc(mx, my, baseR + stationPulse * Math.max(10, scale * 0.7), 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(14, 165, 233, 0.22)';
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(mx, my, baseR, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
@@ -232,7 +241,120 @@ export function renderDigitalTwin(ctx, width, height, venue, simState, options =
     }
   }
 
-  // 10. Interactive Gates (OPEN = Emerald dashed passable; BLOCKED = Solid Rose barrier)
+  // 10. Weighted A* Medic Extraction Path & Distress Pin Overlay
+  const medicPin = simState.medicPin;
+  const astarRoute = simState.astarRoute;
+  if (astarRoute && astarRoute.points && astarRoute.points.length >= 2) {
+    const pts = astarRoute.points;
+    ctx.save();
+
+    // Soft glowing outer lane
+    ctx.strokeStyle = astarRoute.reachable ? 'rgba(56, 189, 248, 0.28)' : 'rgba(244, 63, 94, 0.25)';
+    ctx.lineWidth = Math.max(7, scale * 0.45);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(toX(pts[0].x), toY(pts[0].y));
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(toX(pts[i].x), toY(pts[i].y));
+    }
+    ctx.stroke();
+
+    // Animated dashed core path
+    ctx.strokeStyle = astarRoute.reachable ? '#38BDF8' : '#FB7185';
+    ctx.lineWidth = Math.max(2.6, scale * 0.16);
+    ctx.setLineDash([8, 6]);
+    ctx.lineDashOffset = -(nowMs * 0.035);
+    ctx.shadowColor = astarRoute.reachable ? 'rgba(56, 189, 248, 0.8)' : 'rgba(244, 63, 94, 0.8)';
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.moveTo(toX(pts[0].x), toY(pts[0].y));
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(toX(pts[i].x), toY(pts[i].y));
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.shadowBlur = 0;
+
+    // Animated directional chevrons along route segments
+    if (astarRoute.reachable) {
+      const chevronSpacing = 2.6; // every 2.6 meters
+      const phase = ((nowMs * 0.0025) % 1) * chevronSpacing;
+      ctx.strokeStyle = '#E0F2FE';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const ax = pts[i].x;
+        const ay = pts[i].y;
+        const bx = pts[i + 1].x;
+        const by = pts[i + 1].y;
+        const segLen = Math.hypot(bx - ax, by - ay);
+        if (segLen < 0.8) continue;
+        const ux = (bx - ax) / segLen;
+        const uy = (by - ay) / segLen;
+        const angle = Math.atan2(uy, ux);
+
+        for (let d = phase; d < segLen - 0.3; d += chevronSpacing) {
+          const cx = toX(ax + ux * d);
+          const cy = toY(ay + uy * d);
+          const size = Math.max(4.5, scale * 0.25);
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(angle);
+          ctx.beginPath();
+          ctx.moveTo(-size * 0.6, -size * 0.65);
+          ctx.lineTo(size * 0.55, 0);
+          ctx.lineTo(-size * 0.6, size * 0.65);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
+    ctx.restore();
+  }
+
+  if (medicPin) {
+    const px = toX(medicPin.x);
+    const py = toY(medicPin.y);
+    const pulsePhase = (nowMs % 1400) / 1400;
+    const ringR = Math.max(8, scale * (0.4 + pulsePhase * 1.15));
+
+    ctx.save();
+    // Pulsing distress halo
+    ctx.strokeStyle = `rgba(244, 63, 94, ${Math.max(0, 0.85 * (1 - pulsePhase))})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(px, py, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Pin core
+    ctx.fillStyle = '#F43F5E';
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(px, py, Math.max(6, scale * 0.34), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Label pill
+    ctx.font = '700 10px Inter, system-ui, sans-serif';
+    const label = 'DISTRESS PIN';
+    const tw = ctx.measureText(label).width + 12;
+    ctx.fillStyle = 'rgba(136, 19, 55, 0.92)';
+    ctx.strokeStyle = '#FB7185';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(px - tw / 2, py - Math.max(26, scale * 1.15), tw, 18, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFE4E6';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, px, py - Math.max(26, scale * 1.15) + 9.5);
+    ctx.restore();
+  }
+
+  // 11. Interactive Gates (OPEN = Emerald dashed passable; BLOCKED = Solid Rose barrier)
   const gatesOpenMap = simState.gatesOpen || {};
   for (const gate of venue.gates) {
     const isOpen = gatesOpenMap[gate.id] ?? gate.open;
