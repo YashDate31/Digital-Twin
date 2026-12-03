@@ -10,6 +10,7 @@ import ReplayScrubber from '../components/ReplayScrubber';
 import { clampToVenue, computeMedicRoute } from '../engine/astarMedic';
 import { PA_SCRIPTS, stopPA, triggerPAAnnouncement } from '../engine/speechPA';
 import { getServiceEndpoints } from '../config/endpoints';
+import { DensityPredictor } from '../engine/densityPredictor';
 
 function formatTime(ts) {
   return new Date(ts).toLocaleTimeString([], {
@@ -49,8 +50,10 @@ export default function CommandCenter() {
   // Stage 5: Vision Engine state (live coords kept in useRef for 60 FPS interpolation)
   const [visionConnected, setVisionConnected] = useState(false);
   const [liveCamSource, setLiveCamSource] = useState('webcam');
-  const [rtspInput, setRtspInput] = useState('rtsp://192.168.1.100:8080/h264_ulaw.sdp');
-  const [activeRtspUrl, setActiveRtspUrl] = useState('');
+  const [rtspInput, setRtspInput] = useState('http://10.237.24.105:8080/video');
+  const [activeRtspUrl, setActiveRtspUrl] = useState('http://10.237.24.105:8080/video');
+  const [demoVideos, setDemoVideos] = useState(['01_oxford_towncentre.mp4']);
+  const [selectedVideo, setSelectedVideo] = useState('01_oxford_towncentre.mp4');
   const [visionPanic, setVisionPanic] = useState({ panicIndex: 0, counterFlowAlert: false, source: '' });
 
   const initialGatesOpen = Object.fromEntries(puneFob.gates.map((g) => [g.id, g.open]));
@@ -112,6 +115,7 @@ export default function CommandCenter() {
   const lastIncidentPostTsRef = useRef(0);
   const isReplayModeRef = useRef(false);
   const modeRef = useRef('STRESS_TEST');
+  const visionPredictorRef = useRef(new DensityPredictor(40, 0.25));
   const paSettingsRef = useRef({ languageMode: 'ALL', muted: false });
 
   useEffect(() => {
@@ -371,10 +375,26 @@ export default function CommandCenter() {
     }
 
     workerRef.current?.postMessage({ type: 'SET_RUNNING', running: false });
+    visionPredictorRef.current.reset();
+
+    if (mode === 'CCTV_REPLAY') {
+      const { isDevVite, visionHttp } = getServiceEndpoints();
+      if (isDevVite || import.meta.env.VITE_ENABLE_VISION_IN_PROD) {
+        fetch(`${visionHttp}/videos`)
+          .then((r) => r.json())
+          .then((d) => {
+            if (Array.isArray(d?.videos) && d.videos.length > 0) {
+              setDemoVideos(d.videos);
+              if (!d.videos.includes(selectedVideo)) setSelectedVideo(d.videos[0]);
+            }
+          })
+          .catch(() => {});
+      }
+    }
 
     const sourceParam =
       mode === 'CCTV_REPLAY'
-        ? 'replay'
+        ? `replay&video=${encodeURIComponent(selectedVideo)}`
         : liveCamSource === 'rtsp' && activeRtspUrl
           ? `rtsp&rtsp_url=${encodeURIComponent(activeRtspUrl)}`
           : 'webcam';
@@ -440,6 +460,7 @@ export default function CommandCenter() {
     const cols = 20;
     const rows = 12;
     const densityBuf = new Float32Array(cols * rows);
+    let lastPredictSampleMs = 0;
     const interpStep = () => {
       if (!isReplayModeRef.current) {
         const snap = visionTargetRef.current;
@@ -472,6 +493,14 @@ export default function CommandCenter() {
           if (densityBuf[c] > peak) peak = densityBuf[c];
         }
 
+        const avgSpeed = count > 0 ? speedSum / count : 0;
+        const nowPerf = performance.now();
+        if (nowPerf - lastPredictSampleMs >= 250) {
+          lastPredictSampleMs = nowPerf;
+          const pred = visionPredictorRef.current.push(densityBuf, peak, avgSpeed);
+          latestMetricsRef.current.ttcSeconds = pred.ttcSeconds;
+        }
+
         simStateRef.current.agentCount = count;
         simStateRef.current.agents = agentBuf;
         simStateRef.current.densityGrid = new Float32Array(densityBuf);
@@ -480,8 +509,7 @@ export default function CommandCenter() {
 
         latestMetricsRef.current.agentCount = count;
         latestMetricsRef.current.peakDensity = peak;
-        latestMetricsRef.current.avgSpeed = count > 0 ? speedSum / count : 0;
-        latestMetricsRef.current.ttcSeconds = null;
+        latestMetricsRef.current.avgSpeed = avgSpeed;
 
         if (peak >= 4.0 || snap.panicIndex >= 0.7) {
           postCriticalIncident(peak, snap.panicIndex);
@@ -499,7 +527,7 @@ export default function CommandCenter() {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       ws?.close();
     };
-  }, [mode, liveCamSource, activeRtspUrl, pushEvent, postCriticalIncident]);
+  }, [mode, liveCamSource, activeRtspUrl, selectedVideo, pushEvent, postCriticalIncident]);
 
   useEffect(() => {
     workerRef.current?.postMessage({
@@ -624,7 +652,7 @@ export default function CommandCenter() {
   const { visionHttp } = getServiceEndpoints();
   const mjpegSourceQuery =
     mode === 'CCTV_REPLAY'
-      ? 'replay'
+      ? `replay&video=${encodeURIComponent(selectedVideo)}`
       : liveCamSource === 'rtsp' && activeRtspUrl
         ? `rtsp&rtsp_url=${encodeURIComponent(activeRtspUrl)}`
         : 'webcam';
@@ -727,6 +755,24 @@ export default function CommandCenter() {
                     </span>
                   </div>
                 </div>
+
+                {mode === 'CCTV_REPLAY' && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-slate-900/70 px-2.5 py-1.5 text-xs">
+                    <span className="text-[11px] font-medium text-slate-400">CCTV Clip</span>
+                    <select
+                      aria-label="Select CCTV Clip"
+                      value={selectedVideo}
+                      onChange={(e) => setSelectedVideo(e.target.value)}
+                      className="flex-1 rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1 text-xs text-slate-200 focus:border-sky-400 focus:outline-none"
+                    >
+                      {demoVideos.map((v) => (
+                        <option key={v} value={v}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 {mode === 'LIVE_CAM' && (
                   <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.08] bg-slate-900/70 p-2 text-xs">

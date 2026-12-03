@@ -55,7 +55,11 @@ def get_tracker() -> Optional[PersonTracker]:
     return shared_tracker
 
 
-def find_demo_video() -> Optional[Path]:
+def find_demo_video(video_name: str = "") -> Optional[Path]:
+    if video_name:
+        candidate = (DEMO_DIR / Path(video_name).name).resolve()
+        if candidate.parent == DEMO_DIR.resolve() and candidate.exists():
+            return candidate
     mp4s = sorted(DEMO_DIR.glob("*.mp4"))
     return mp4s[0] if mp4s else None
 
@@ -63,9 +67,10 @@ def find_demo_video() -> Optional[Path]:
 class StreamPipeline:
     """Single capture + ONNX inference + privacy JPEG pipeline shared by WS & MJPEG."""
 
-    def __init__(self, source_type: str, rtsp_url: str = ""):
+    def __init__(self, source_type: str, rtsp_url: str = "", video_name: str = ""):
         self.source_type = source_type
         self.rtsp_url = rtsp_url
+        self.video_name = video_name
         self.lock = threading.Lock()
         self.subscribers = 0
         self.running = False
@@ -102,23 +107,36 @@ class StreamPipeline:
 
     def _open_capture(self):
         if self.source_type == "webcam":
-            return cv2.VideoCapture(0), "webcam_0"
+            cap = cv2.VideoCapture(0)
+            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            return cap, "webcam_0"
         if self.source_type == "rtsp" and self.rtsp_url:
-            return cv2.VideoCapture(self.rtsp_url), "rtsp_stream"
-        video_path = find_demo_video()
+            stream_url = self.rtsp_url.strip()
+            # If user pasted Android IP Webcam base URL (e.g. http://10.237.24.105:8080), append /video
+            if stream_url.startswith(("http://", "https://")) and stream_url.rstrip("/").count("/") == 2:
+                stream_url = stream_url.rstrip("/") + "/video"
+            cap = cv2.VideoCapture(stream_url)
+            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            return cap, "rtsp_stream"
+        video_path = find_demo_video(self.video_name)
         if video_path is not None:
             return cv2.VideoCapture(str(video_path)), f"cctv_replay:{video_path.name}"
         return None, "synthetic_offline_fallback"
 
     def _synthetic_frame(self, t_sec: float):
-        """Fallback annotated frame when no MP4 is in demo_videos/ yet."""
+        """Fallback annotated frame when stream/clip is unavailable."""
         frame = np.full((540, 960, 3), (22, 27, 42), dtype=np.uint8)
+        msg = (
+            f"WAITING FOR PHONE STREAM ({self.rtsp_url or 'no URL'}) - CHECK HOTSPOT & PORT"
+            if self.source_type == "rtsp"
+            else "NO MP4 IN vision-engine/demo_videos/ - PLACE CCTV CLIP TO TRACK REAL PEDESTRIANS"
+        )
         cv2.putText(
             frame,
-            "NO MP4 IN vision-engine/demo_videos/ - PLACE CCTV CLIP TO TRACK REAL PEDESTRIANS",
+            msg,
             (28, 42),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.55,
+            0.52,
             (56, 189, 248),
             2,
         )
@@ -151,7 +169,10 @@ class StreamPipeline:
                     frame = self._synthetic_frame(t0)
 
                 fh, fw = frame.shape[:2]
-                h_matrix = get_homography_for_source(self.source_type, fw, fh)
+                calib_key = self.video_name if (self.source_type == "replay" and self.video_name) else self.source_type
+                if self.source_type == "replay" and source_label.startswith("cctv_replay:"):
+                    calib_key = source_label.split("cctv_replay:", 1)[1]
+                h_matrix = get_homography_for_source(calib_key, fw, fh)
 
                 detections = []
                 if tracker is not None:
@@ -163,17 +184,24 @@ class StreamPipeline:
                 now_ms = int(time.time() * 1000)
                 agents = []
                 active_ids = set()
+                alpha_pos = 0.60
+                alpha_vel = 0.45
                 for det in detections:
                     pid = det["id"]
                     active_ids.add(pid)
-                    xm, ym = project_foot_point(det["x1"], det["y1"], det["x2"], det["y2"], h_matrix)
+                    raw_xm, raw_ym = project_foot_point(det["x1"], det["y1"], det["x2"], det["y2"], h_matrix)
+                    xm, ym = raw_xm, raw_ym
                     vx, vy = 0.0, 0.0
                     if pid in self.prev_positions:
-                        px, py, pt = self.prev_positions[pid]
+                        px, py, pvx, pvy, pt = self.prev_positions[pid]
                         dt = max(0.03, (now_ms - pt) / 1000.0)
-                        vx = float(np.clip((xm - px) / dt, -4.0, 4.0))
-                        vy = float(np.clip((ym - py) / dt, -4.0, 4.0))
-                    self.prev_positions[pid] = (xm, ym, now_ms)
+                        xm = alpha_pos * raw_xm + (1.0 - alpha_pos) * px
+                        ym = alpha_pos * raw_ym + (1.0 - alpha_pos) * py
+                        inst_vx = float(np.clip((xm - px) / dt, -4.0, 4.0))
+                        inst_vy = float(np.clip((ym - py) / dt, -4.0, 4.0))
+                        vx = alpha_vel * inst_vx + (1.0 - alpha_vel) * pvx
+                        vy = alpha_vel * inst_vy + (1.0 - alpha_vel) * pvy
+                    self.prev_positions[pid] = (xm, ym, vx, vy, now_ms)
                     agents.append(
                         {
                             "id": pid,
@@ -250,11 +278,16 @@ pipelines: Dict[str, StreamPipeline] = {}
 pipelines_lock = threading.Lock()
 
 
-def get_pipeline(source: str, rtsp_url: str = "") -> StreamPipeline:
-    key = f"{source}:{rtsp_url}" if source == "rtsp" else source
+def get_pipeline(source: str, rtsp_url: str = "", video: str = "") -> StreamPipeline:
+    if source == "rtsp":
+        key = f"rtsp:{rtsp_url}"
+    elif source == "replay":
+        key = f"replay:{video or 'default'}"
+    else:
+        key = source
     with pipelines_lock:
         if key not in pipelines:
-            pipelines[key] = StreamPipeline(source, rtsp_url)
+            pipelines[key] = StreamPipeline(source, rtsp_url, video)
         return pipelines[key]
 
 
@@ -269,14 +302,20 @@ def health():
     }
 
 
+@app.get("/videos")
+def list_videos():
+    return {"videos": [p.name for p in sorted(DEMO_DIR.glob("*.mp4"))]}
+
+
 @app.websocket("/ws/vision")
 async def ws_vision(
     websocket: WebSocket,
     source: str = Query("replay"),
     rtsp_url: str = Query(""),
+    video: str = Query(""),
 ):
     await websocket.accept()
-    pipeline = get_pipeline(source, rtsp_url)
+    pipeline = get_pipeline(source, rtsp_url, video)
     pipeline.retain()
     try:
         while True:
@@ -294,9 +333,10 @@ async def ws_vision(
 def video_feed(
     source: str = Query("replay"),
     rtsp_url: str = Query(""),
+    video: str = Query(""),
     blur: bool = Query(True),
 ):
-    pipeline = get_pipeline(source, rtsp_url)
+    pipeline = get_pipeline(source, rtsp_url, video)
     pipeline.retain()
 
     def generate():

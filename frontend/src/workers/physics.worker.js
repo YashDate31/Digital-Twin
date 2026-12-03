@@ -45,13 +45,15 @@ let running = true;
 let spawnAccumulator = 0;
 let activeCount = 0;
 
-// Predictive TTC (5-second rolling slope sampled every 250ms = 20 samples)
-const SLOPE_WINDOW = 20;
+// Predictive TTC (10-second exponentially weighted slope sampled every 250ms = 40 samples)
+const SLOPE_WINDOW = 40;
 const densityHistory = new Float32Array(SLOPE_WINDOW);
 let historyIdx = 0;
 let historyFilled = 0;
 let slopeAccumTime = 0;
 let lastPeakDensity = 0;
+let smoothedPeakDensity = 0;
+let lastAvgSpeed = 1.3;
 let autoRerouteTriggered = false;
 let autoRerouteCooldown = 0;
 
@@ -156,6 +158,8 @@ function resetSimulation(seedCount = 180) {
   historyFilled = 0;
   slopeAccumTime = 0;
   lastPeakDensity = 0;
+  smoothedPeakDensity = 0;
+  lastAvgSpeed = 1.3;
   spawnAccumulator = 0;
   activeCount = 0;
   autoRerouteTriggered = false;
@@ -522,31 +526,36 @@ function runAutoRerouteBrain(dt) {
 
 function computeTTC() {
   if (lastPeakDensity >= 4.0) return 0;
-  if (historyFilled < 6) return null;
+  if (historyFilled < 8) return null;
 
-  // Linear regression over stored samples (sampled every 0.25s)
+  // Exponentially weighted linear regression over 10s smoothed peak history
   const n = historyFilled;
-  let sumT = 0;
-  let sumY = 0;
-  let sumTT = 0;
-  let sumTY = 0;
+  let sumW = 0;
+  let sumWT = 0;
+  let sumWY = 0;
+  let sumWTT = 0;
+  let sumWTY = 0;
 
   for (let k = 0; k < n; k++) {
     const idx = (historyIdx - n + k + SLOPE_WINDOW) % SLOPE_WINDOW;
     const t = k * 0.25;
     const y = densityHistory[idx];
-    sumT += t;
-    sumY += y;
-    sumTT += t * t;
-    sumTY += t * y;
+    const w = Math.exp(0.06 * k);
+    sumW += w;
+    sumWT += w * t;
+    sumWY += w * y;
+    sumWTT += w * t * t;
+    sumWTY += w * t * y;
   }
 
-  const denom = n * sumTT - sumT * sumT;
+  const denom = sumW * sumWTT - sumWT * sumWT;
   if (Math.abs(denom) < 1e-6) return null;
-  const slope = (n * sumTY - sumT * sumY) / denom; // p/m^2 per second
+  const rawSlope = (sumW * sumWTY - sumWT * sumWY) / denom;
+  const jamBoost = lastAvgSpeed > 0 && lastAvgSpeed < 0.85 ? 1.0 + 0.35 * (0.85 - lastAvgSpeed) : 1.0;
+  const slope = rawSlope > 0 ? rawSlope * jamBoost : rawSlope;
 
-  if (slope > 0.025 && lastPeakDensity >= 1.4) {
-    const seconds = Math.round((4.0 - lastPeakDensity) / slope);
+  if (slope > 0.015 && Math.max(lastPeakDensity, smoothedPeakDensity) >= 1.2) {
+    const seconds = Math.round((4.0 - Math.max(lastPeakDensity, smoothedPeakDensity)) / slope);
     if (seconds > 0 && seconds <= 300) return seconds;
   }
   return null;
@@ -575,11 +584,29 @@ function tick() {
 
   runAutoRerouteBrain(frameDt);
 
-  // Sample 5-second rolling density history every 0.25s
+  // Sample 10-second rolling smoothed density history every 0.25s
   slopeAccumTime += frameDt;
   if (slopeAccumTime >= 0.25) {
     slopeAccumTime -= 0.25;
-    densityHistory[historyIdx] = lastPeakDensity;
+    let max1 = 0;
+    let max2 = 0;
+    let max3 = 0;
+    for (let c = 0; c < numCells; c++) {
+      const v = densityGrid[c];
+      if (v >= max1) {
+        max3 = max2;
+        max2 = max1;
+        max1 = v;
+      } else if (v >= max2) {
+        max3 = max2;
+        max2 = v;
+      } else if (v > max3) {
+        max3 = v;
+      }
+    }
+    const spatialPeak = 0.72 * max1 + 0.28 * ((max1 + max2 + max3) / 3.0);
+    smoothedPeakDensity = historyFilled === 0 ? spatialPeak : 0.28 * spatialPeak + 0.72 * smoothedPeakDensity;
+    densityHistory[historyIdx] = smoothedPeakDensity;
     historyIdx = (historyIdx + 1) % SLOPE_WINDOW;
     if (historyFilled < SLOPE_WINDOW) historyFilled++;
   }
@@ -599,6 +626,7 @@ function tick() {
 
   const densityCopy = new Float32Array(densityGrid);
   const avgSpeed = activeCount > 0 ? speedSum / activeCount : 0;
+  lastAvgSpeed = avgSpeed;
   const ttcSeconds = computeTTC();
   const workerMs = performance.now() - t0;
 
