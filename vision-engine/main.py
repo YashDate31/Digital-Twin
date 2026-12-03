@@ -64,6 +64,42 @@ def find_demo_video(video_name: str = "") -> Optional[Path]:
     return mp4s[0] if mp4s else None
 
 
+class LatestFrameCapture:
+    """Continuously drains live camera/HTTP/RTSP frames so inference never reads stale buffered frames."""
+
+    def __init__(self, cap):
+        self.cap = cap
+        self.lock = threading.Lock()
+        self.latest_frame = None
+        self.stopped = False
+        self.thread = threading.Thread(target=self._reader, daemon=True)
+        self.thread.start()
+
+    def _reader(self):
+        last_retrieve = 0.0
+        while not self.stopped and self.cap.isOpened():
+            ok = self.cap.grab()
+            if not ok:
+                time.sleep(0.01)
+                continue
+            now = time.perf_counter()
+            if now - last_retrieve >= 0.045:
+                ok_ret, frame = self.cap.retrieve()
+                if ok_ret and frame is not None:
+                    last_retrieve = now
+                    with self.lock:
+                        self.latest_frame = frame
+
+    def read(self):
+        with self.lock:
+            return None if self.latest_frame is None else self.latest_frame.copy()
+
+    def release(self):
+        self.stopped = True
+        self.thread.join(timeout=0.5)
+        self.cap.release()
+
+
 class StreamPipeline:
     """Single capture + ONNX inference + privacy JPEG pipeline shared by WS & MJPEG."""
 
@@ -109,7 +145,7 @@ class StreamPipeline:
         if self.source_type == "webcam":
             cap = cv2.VideoCapture(0)
             cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-            return cap, "webcam_0"
+            return LatestFrameCapture(cap), "webcam_0", True
         if self.source_type == "rtsp" and self.rtsp_url:
             stream_url = self.rtsp_url.strip()
             # If user pasted Android IP Webcam base URL (e.g. http://10.237.24.105:8080), append /video
@@ -117,11 +153,11 @@ class StreamPipeline:
                 stream_url = stream_url.rstrip("/") + "/video"
             cap = cv2.VideoCapture(stream_url)
             cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-            return cap, "rtsp_stream"
+            return LatestFrameCapture(cap), "rtsp_stream", True
         video_path = find_demo_video(self.video_name)
         if video_path is not None:
-            return cv2.VideoCapture(str(video_path)), f"cctv_replay:{video_path.name}"
-        return None, "synthetic_offline_fallback"
+            return cv2.VideoCapture(str(video_path)), f"cctv_replay:{video_path.name}", False
+        return None, "synthetic_offline_fallback", False
 
     def _synthetic_frame(self, t_sec: float):
         """Fallback annotated frame when stream/clip is unavailable."""
@@ -146,7 +182,7 @@ class StreamPipeline:
         return frame
 
     def _run_loop(self):
-        cap, source_label = self._open_capture()
+        cap, source_label, is_live_stream = self._open_capture()
         tracker = get_tracker()
         target_interval = 1.0 / 15.0  # ~15 FPS
         self.flow_analyzer.reset()
@@ -157,7 +193,11 @@ class StreamPipeline:
                 t0 = time.perf_counter()
                 frame = None
 
-                if cap is not None and cap.isOpened():
+                if is_live_stream and cap is not None:
+                    frame = cap.read()
+                    if frame is None:
+                        frame = self._synthetic_frame(t0)
+                elif cap is not None and cap.isOpened():
                     ok, frame = cap.read()
                     if not ok or frame is None:
                         if self.source_type == "replay":
@@ -168,7 +208,13 @@ class StreamPipeline:
                 else:
                     frame = self._synthetic_frame(t0)
 
+                # Downscale oversized live camera/phone frames to 854w for zero-lag MJPEG + inference
                 fh, fw = frame.shape[:2]
+                if is_live_stream and fw > 854:
+                    new_w = 854
+                    new_h = max(360, int(round(fh * (854.0 / fw))))
+                    frame = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_AREA)
+                    fh, fw = new_h, new_w
                 calib_key = self.video_name if (self.source_type == "replay" and self.video_name) else self.source_type
                 if self.source_type == "replay" and source_label.startswith("cctv_replay:"):
                     calib_key = source_label.split("cctv_replay:", 1)[1]
@@ -246,11 +292,11 @@ class StreamPipeline:
                     2,
                 )
 
-                ok_jpg, jpg_buf = cv2.imencode(".jpg", blurred, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
+                ok_jpg, jpg_buf = cv2.imencode(".jpg", blurred, [int(cv2.IMWRITE_JPEG_QUALITY), 62])
                 if ok_jpg:
                     self.latest_jpeg_blurred = jpg_buf.tobytes()
 
-                ok_raw, raw_buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 70])
+                ok_raw, raw_buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 62])
                 if ok_raw:
                     self.latest_jpeg_raw = raw_buf.tobytes()
 
