@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, BellRing, Camera, ShieldCheck, VideoOff, Volume2, VolumeX } from 'lucide-react';
 import puneFob from '../data/pune_fob.json';
+import cctvZone from '../data/cctv_zone.json';
 import TwinCanvas from '../components/TwinCanvas';
 import TelemetryBar from '../components/TelemetryBar';
 import KpiStrip from '../components/KpiStrip';
@@ -473,8 +474,8 @@ export default function CommandCenter() {
 
         for (let i = 0; i < count; i++) {
           const a = list[i];
-          const x = Math.max(0, Math.min(40, a.x + (a.vx || 0) * dt));
-          const y = Math.max(0, Math.min(24, a.y + (a.vy || 0) * dt));
+          const x = Math.max(1.4, Math.min(38.6, a.x + (a.vx || 0) * dt));
+          const y = Math.max(2.4, Math.min(21.6, a.y + (a.vy || 0) * dt));
           const spd = Math.hypot(a.vx || 0, a.vy || 0);
           speedSum += spd;
 
@@ -637,10 +638,15 @@ export default function CommandCenter() {
   const handleSelectMode = useCallback(
     (nextMode) => {
       setMode(nextMode);
+      latestMetricsRef.current.ttcSeconds = null;
+      latestMetricsRef.current.panicIndex = 0;
+      latestMetricsRef.current.counterFlowAlert = false;
       pushEvent('info', `Switched to ${nextMode.replace('_', ' ')} mode`);
     },
     [pushEvent]
   );
+
+  const activeVenue = mode === 'STRESS_TEST' ? puneFob : cctvZone;
 
   const handleTestPa = useCallback(() => {
     announcePA('REROUTE_GATE_3', true);
@@ -850,7 +856,7 @@ export default function CommandCenter() {
 
               <div className="flex flex-1 min-h-[380px]">
                 <TwinCanvas
-                  venue={puneFob}
+                  venue={activeVenue}
                   simStateRef={simStateRef}
                   onToggleGate={handleToggleGate}
                   onFpsSample={handleFpsSample}

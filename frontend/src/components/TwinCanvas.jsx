@@ -148,7 +148,9 @@ export default function TwinCanvas({
         <span>
           {dropPinMode
             ? 'Click inside floor plan to drop Medic Distress Pin'
-            : '40m × 24m Twin · Click any gate to Block / Open'}
+            : venue.isCctvFov
+              ? '40m × 24m Camera FOV · Projected Foot Positions'
+              : '40m × 24m Twin · Click any gate to Block / Open'}
         </span>
       </div>
 

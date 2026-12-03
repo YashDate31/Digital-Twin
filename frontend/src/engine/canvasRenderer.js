@@ -50,13 +50,33 @@ export function renderDigitalTwin(ctx, width, height, venue, simState, options =
   ctx.save();
   ctx.fillStyle = '#111827';
   ctx.beginPath();
-  // West concourse
-  ctx.rect(toX(1), toY(2), 13 * scale, 20 * scale);
-  // 12m bridge
-  ctx.rect(toX(14), toY(6), 14 * scale, 12 * scale);
-  // East concourse
-  ctx.rect(toX(28), toY(2), 11 * scale, 20 * scale);
+  if (Array.isArray(venue.floorRects) && venue.floorRects.length > 0) {
+    for (const r of venue.floorRects) {
+      ctx.rect(toX(r.x), toY(r.y), r.w * scale, r.h * scale);
+    }
+  } else {
+    // West concourse
+    ctx.rect(toX(1), toY(2), 13 * scale, 20 * scale);
+    // 12m bridge
+    ctx.rect(toX(14), toY(6), 14 * scale, 12 * scale);
+    // East concourse
+    ctx.rect(toX(28), toY(2), 11 * scale, 20 * scale);
+  }
   ctx.fill();
+
+  if (venue.isCctvFov) {
+    // Subtle sector dividers & camera FOV indicator
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(toX(14), toY(2));
+    ctx.lineTo(toX(14), toY(22));
+    ctx.moveTo(toX(26), toY(2));
+    ctx.lineTo(toX(26), toY(22));
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   ctx.restore();
 
   // 3. Metric 2m x 2m Grid Lines
@@ -216,10 +236,10 @@ export function renderDigitalTwin(ctx, width, height, venue, simState, options =
   ctx.stroke();
   ctx.restore();
 
-  // 9. Agents (drawn from Float32Array [x, y, speed])
+  // 9. Agents (drawn from Float32Array [x, y, speed] or optional [vx, vy])
   const agents = simState.agents;
   const count = simState.agentCount || 0;
-  const dotR = Math.max(2.3, scale * 0.22);
+  const dotR = venue.isCctvFov ? Math.max(3.8, scale * 0.30) : Math.max(2.3, scale * 0.22);
   if (agents && count > 0) {
     for (let i = 0; i < count; i++) {
       const base = i * 3;
@@ -233,6 +253,14 @@ export function renderDigitalTwin(ctx, width, height, venue, simState, options =
         ctx.fillStyle = '#FBBF24'; // Slowing (Amber)
       } else {
         ctx.fillStyle = '#38BDF8'; // Moving freely (Sky Blue)
+      }
+
+      if (venue.isCctvFov) {
+        ctx.beginPath();
+        ctx.arc(ax, ay, dotR * 1.55, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.fill();
+        ctx.fillStyle = speed < 0.45 ? '#FB7185' : speed < 0.92 ? '#FBBF24' : '#38BDF8';
       }
 
       ctx.beginPath();

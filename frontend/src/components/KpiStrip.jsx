@@ -12,29 +12,50 @@ export default function KpiStrip({ telemetry }) {
     counterFlowAlert = false,
   } = telemetry;
 
-  const isCritical = peakDensity >= 4.0 || panicIndex >= 0.65 || counterFlowAlert;
-  const isWarning =
-    !isCritical && (peakDensity >= 2.0 || panicIndex >= 0.35 || (ttcSeconds !== null && ttcSeconds <= 45));
+  const isDensityCritical = peakDensity >= 4.0;
+  const isDensityWarning = !isDensityCritical && peakDensity >= 2.0;
 
-  const densityColor = isCritical
+  const isRiskCritical = isDensityCritical || panicIndex >= 0.65 || counterFlowAlert;
+  const isRiskWarning =
+    !isRiskCritical && (isDensityWarning || panicIndex >= 0.35 || (ttcSeconds !== null && ttcSeconds <= 45));
+
+  const densityColor = isDensityCritical
     ? 'text-rose-400'
-    : isWarning
+    : isDensityWarning
       ? 'text-amber-300'
       : 'text-emerald-400';
 
-  const ttcValue = isCritical
-    ? 'CRUSH NOW'
-    : ttcSeconds !== null
-      ? `~${ttcSeconds}s`
-      : 'Stable';
+  const densitySub = isDensityCritical
+    ? 'Critical (> 4.0)'
+    : isDensityWarning
+      ? 'Congested (2–4)'
+      : 'Safe (< 2.0)';
 
-  const ttcSub = isCritical
+  const ttcValue = isDensityCritical
+    ? 'CRUSH NOW'
+    : counterFlowAlert
+      ? 'CLASH ALERT'
+      : panicIndex >= 0.65
+        ? 'PANIC SPIKE'
+        : ttcSeconds !== null
+          ? `~${ttcSeconds}s`
+          : 'Stable';
+
+  const ttcSub = isDensityCritical
     ? 'Peak > 4.0 p/m²'
-    : ttcSeconds !== null
-      ? 'Time-to-Critical'
-      : panicIndex > 0.1
+    : counterFlowAlert
+      ? 'Opposing flow vectors'
+      : panicIndex >= 0.65
         ? `Panic ${panicIndex.toFixed(2)}`
-        : 'Nominal Flow';
+        : ttcSeconds !== null
+          ? 'Time-to-Critical'
+          : 'Nominal Flow';
+
+  const riskAccent = isRiskCritical
+    ? 'text-rose-400'
+    : isRiskWarning
+      ? 'text-amber-300'
+      : 'text-emerald-400';
 
   return (
     <div className="relative grid grid-cols-2 gap-2.5 sm:grid-cols-4 tabular-nums">
@@ -50,7 +71,7 @@ export default function KpiStrip({ telemetry }) {
         label="Peak Density"
         value={peakDensity.toFixed(2)}
         unit="p/m²"
-        sub={isCritical ? 'Critical (> 4.0)' : isWarning ? 'Congested (2–4)' : 'Safe (< 2.0)'}
+        sub={densitySub}
         accent={densityColor}
       />
       <KpiCard
@@ -66,7 +87,7 @@ export default function KpiStrip({ telemetry }) {
         label="Risk / TTC Forecast"
         value={ttcValue}
         sub={ttcSub}
-        accent={isCritical ? 'text-rose-400' : ttcSeconds !== null ? 'text-amber-300' : 'text-emerald-400'}
+        accent={riskAccent}
         extraPill={`${fps} FPS · ${workerMs.toFixed(0)}ms`}
       />
     </div>
