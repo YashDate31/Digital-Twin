@@ -12,6 +12,9 @@ venv/
 *.onnx
 *.pt
 *.mp4
+*.zip
+guide/archive/
+Dipex-2027/
 
 # Backend / Databases / Secrets
 *.db
